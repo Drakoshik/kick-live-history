@@ -1,0 +1,34 @@
+name: Hourly timer
+
+# GitHub's own schedule is not reliable, so this workflow restarts itself: the wait timer of
+# the "hourly" environment holds the job (no runner is used while waiting), then the job
+# orders the next round and starts a collection. To stop it, disable this workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+# One running and one waiting round at most, so extra starts never multiply the chain
+concurrency:
+  group: hourly
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: hourly
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Order the next round
+        run: |
+          for i in 1 2 3 4 5; do gh workflow run hourly.yml && exit 0; sleep $((i * 20)); done
+          exit 1
+      - name: Start a collection
+        if: always()
+        run: |
+          for i in 1 2 3; do gh workflow run collect.yml && exit 0; sleep $((i * 20)); done
+          exit 1
