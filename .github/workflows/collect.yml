@@ -1,0 +1,62 @@
+name: Collect live streams
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KICK_CLIENT_ID: ${{ secrets.KICK_CLIENT_ID }}
+      KICK_CLIENT_SECRET: ${{ secrets.KICK_CLIENT_SECRET }}
+    steps:
+      - name: Check that the Kick key is set
+        id: key
+        run: |
+          if [ -n "$KICK_CLIENT_ID" ] && [ -n "$KICK_CLIENT_SECRET" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::KICK_CLIENT_ID and KICK_CLIENT_SECRET are not set yet, nothing to do"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ready
+
+      # A failed download stops the run, so the history is never replaced with an empty one
+      - name: Get the current history
+        if: steps.key.outputs.ready
+        run: |
+          gh release download data --pattern history.sqlite.gz
+          gunzip history.sqlite.gz
+
+      - name: Take a snapshot
+        if: steps.key.outputs.ready
+        run: python3 collect.py history.sqlite
+
+      - name: Publish
+        if: steps.key.outputs.ready
+        run: |
+          gzip -9 history.sqlite
+          gh release upload data history.sqlite.gz status.json --clobber
+
+      # GitHub turns off schedules in repositories without commits for 60 days
+      - name: Keep the schedule alive
+        if: steps.key.outputs.ready
+        run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep the schedule alive"
+            git push
+          fi

@@ -1,0 +1,4 @@
+*.sqlite
+*.gz
+status.json
+__pycache__/
