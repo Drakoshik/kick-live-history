@@ -1,8 +1,10 @@
 name: Collect live streams
 
 on:
+  # GitHub may skip or delay scheduled runs, so there are three chances an hour;
+  # a scheduled run does nothing if the last snapshot is recent
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,11 +23,17 @@ jobs:
       KICK_CLIENT_ID: ${{ secrets.KICK_CLIENT_ID }}
       KICK_CLIENT_SECRET: ${{ secrets.KICK_CLIENT_SECRET }}
     steps:
-      - name: Check that the Kick key is set
+      - name: Check the Kick key and the last snapshot
         id: key
         run: |
           if [ -n "$KICK_CLIENT_ID" ] && [ -n "$KICK_CLIENT_SECRET" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            last=$(gh release download data --repo "$GITHUB_REPOSITORY" --pattern status.json --output - | python3 -c "import json,sys; print(json.load(sys.stdin)['updated'])" || echo 0)
+            age=$(( ($(date +%s) - last) / 60 ))
+            if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$age" -lt 45 ]; then
+              echo "::notice::the last snapshot is $age min old, skipped"
+            else
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "::notice::KICK_CLIENT_ID and KICK_CLIENT_SECRET are not set yet, nothing to do"
           fi
