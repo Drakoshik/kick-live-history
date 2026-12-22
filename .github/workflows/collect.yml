@@ -30,7 +30,7 @@ jobs:
             echo "::notice::KICK_CLIENT_ID and KICK_CLIENT_SECRET are not set yet, nothing to do"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.key.outputs.ready
 
       # A failed download stops the run, so the history is never replaced with an empty one
